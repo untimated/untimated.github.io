@@ -1,14 +1,13 @@
 ---
 title: "Collision System : Pt 2"
 description: Intersections test between shapes
-pubDate: 2026-11-30
-updatedDate: 2026-11-30
-draft: true
+pubDate: 2026-12-05
+draft: false
 comments: true
 ---
 This should be the final part for collision system, and it already took me two weeks to grasp not only how to intersections between shapes works, but to cull, visualize and giving it a feedback behavior (collision callback). It's quite challenging as you're dealing with 3D space, the technique you learn in books usually had to be modified to calculate the extra dimension.
 
-## Flow & Structure
+## Flow &amp; Structure
 
 Let's recap how I structured the collision system around the engine. Last week is about collider registration, inside the cullpass where it fits most. The goal of the registration is simply pushing object who has active collision unto the isolated *collision world* (*physics world*). Now it's about making those collider tested against each other, and It's going to be on It's own collision pass. 
 
@@ -105,7 +104,7 @@ void CollisionWorld::SortAndSweep() {
 
 ```
 
-you can add is_static check here as well if you want, sometimes while authoring designer will determine whether an object is static or dynamic. Static object don't have to collide with other static objects, and usually not moving. So we can skip check between statics as cheap optimization effort.
+you can add is\_static check here as well if you want, sometimes while authoring designer will determine whether an object is static or dynamic. Static object don't have to collide with other static objects, and usually not moving. So we can skip check between statics as cheap optimization effort.
 
 ## Narrow Phase
 
@@ -115,7 +114,7 @@ There are probably six intersection combination you need to work on. Three shape
 
 1. **Sphere and Sphere**
 
-Perhaps the fundamental above other tests, Just check such that `distance_a_to_b` < `total_radius`. For perf sake, you can just use `LengthSquared` for the comparison. Other test might rely on this.
+Perhaps the fundamental above other tests, Just check such that `distance_a_to_b` &lt; `total_radius`. For perf sake, you can just use `LengthSquared` for the comparison. Other test might rely on this.
 
 ```
 IntersectionResult Geometry::Intersect(const Sphere & sphere_a, const Sphere & sphere_b) {
@@ -139,6 +138,7 @@ IntersectionResult Geometry::Intersect(const Sphere & sphere_a, const Sphere & s
 2. **Capsule and Capsule**
 
 Think in terms of two vertical lines of each capsule, then find the closest point between them. You can use the general algo or just simply approximate, for example : 
+
 ```
     float dy = 0.0f;
     if(bot_cap_a.y > top_cap_b.y) {
@@ -153,12 +153,54 @@ Think in terms of two vertical lines of each capsule, then find the closest poin
     Vec3 v = {dx, dy, dz}; // or you do v = Closest(segment_a, segment_B)
 
 ```
+
 Once you have establish the connection, measure the length such that it is less than total radius of the capsule. Check page 114. 
 ![Capsule-Capsule](../../assets/image-24.png)
-  
-3. **Capsule and Sphere**  
-4. **Box and Box**
-5. **Box** **and Sphere**
+
+4. **Capsule and Sphere**
+
+Reduce this to sphere-sphere intersection by finding closest point again along the capsule Y, then use that point as the center of sphere. The rest is just test on #1. 
+
+![Imagine sphere to sphere on capsule](../../assets/image-25.png)
+
+5. **Box and Box**
+
+For box and box intersection we took same idea from Sweep and Prune in broad phase earlier. Reduce every vertices into one dimensional check. Such that no gap exist in every axis test :
+
+```
+    bool gap_on_x = box_a.max_x < box_b.min_x || box_b.max_x < box_a.min_x;
+    bool gap_on_y = box_a.max_y < box_b.min_y || box_b.max_y < box_a.min_y;
+    bool gap_on_z = box_a.max_z < box_b.min_z || box_b.max_z < box_a.min_z;
+    result.intersect = (!gap_on_x && !gap_on_y && !gap_on_z);
+```
+
+6. **Box** **and Sphere**
+
+Again the same concept when dealing with shapes, always reduce it down to point.   
+Here find closest point P from sphere along the Box perimeter. Imagine you're projecting a point into the surface of the box, that's the point of reference that you want to use. The final test is PC &lt;= R, where R is radius of sphere and C is sphere center.
+
+![imagine sphere to point on box surface](../../assets/image-26.png)
 
 ## Callback Phase
 
+In part one, I have described the structure of collider, and there is one important properties to store function pointer. 
+```
+struct CollisionCallbacks {
+    void (*in_contact)(const Contact & contact) = nullptr;
+    void Slide(const Contact & contact);
+};
+
+struct Collider {
+    ...
+    CollisionCallbacks callbacks = {};
+    ...
+}
+
+```
+Every object who has active collision must've want to do something in case of contact occured. Callback provided that means by using function pointer that each object can assign to. For example `in_contact()` will be called on intersection test returns true, then extra arguments to inform the object with and whom it collides. We can also have some pre-made behavior like Slide() in case you're not interested in handling the behavior.
+
+That's all for the basic collision system structure in my engine, it's supposed to be simple, no physics, no rigidbodies, no kinematics. It's enough to give flesh to the otherwise ephemereal abstract game worlds. I hope you find this useful.
+
+## What's Next
+
+I'll be speed running the rest of the feature left : Terrain Shader, Character Shader (UV scroll support), in-game console, and if we got extra time to implement socketing so that characters can hold stuff like sword.
